@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>رؤیای بی‌انتها</title>
+<meta name="claude:search" content="بازی رانندگی سه‌بعدی با حال‌وهوای دریم‌کور: تپه‌های سبز، درهای تنها، ماه غول‌پیکر و جاده‌ای در خواب.">
+<style>
+:root{color-scheme:dark}
+html,body{margin:0;height:100%;overflow:hidden;background:#9ec9ff;color:#fff;font-family:Tahoma,sans-serif;touch-action:none;user-select:none}
+canvas{display:block}
+#tip{position:fixed;top:calc(env(safe-area-inset-top,0px) + 12px);left:12px;right:12px;text-align:center;text-shadow:0 2px 8px #345}
+#pad{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);display:none;justify-content:space-between;direction:ltr}
+button{width:64px;height:56px;margin:2px;border:0;border-radius:14px;background:#fff9;font-size:1.3rem;color:#345}
+@media(pointer:coarse){#pad{display:flex}}
+</style>
+</head>
+<body>
+<div id="tip">تو قبلاً اینجا بودی… (WASD، F پیاده، Shift نیترو)</div>
+<div id="pad"><div><button data-k="KeyA">◀</button><button data-k="KeyD">▶</button></div><div><button id="use">🚪</button><button data-k="ShiftLeft">🔥</button><button data-k="KeyS">▼</button><button data-k="KeyW">▲</button></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/objects/Reflector.js"></script>
+
+<script>
+const R=Math.random,T=THREE;
+const ren=new T.WebGLRenderer({antialias:true});ren.setPixelRatio(Math.min(devicePixelRatio,1.75));document.body.appendChild(ren.domElement);
+const scene=new T.Scene();scene.background=new T.Color(0x9ec9ff);scene.fog=new T.Fog(0xcfe0ff,60,320);
+const cam=new T.PerspectiveCamera(65,1,.1,900);
+function size(){ren.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}addEventListener('resize',size);size();
+scene.add(new T.HemisphereLight(0xcbb8ff,0x3a5a40,.55));
+const sun=new T.DirectionalLight(0xfff0d8,.7);sun.position.set(40,60,20);scene.add(sun);
+// مرحله ۱: نویز رویه‌ای
+const hash=(x,y)=>{const s=Math.sin(x*127.1+y*311.7)*43758.5453;return s-Math.floor(s)};
+function noise(x,y,p){const i=Math.floor(x),j=Math.floor(y),f=x-i,g=y-j,u=f*f*(3-2*f),v=g*g*(3-2*g),h=(a,b)=>hash(a%p,b%p);
+return(h(i,j)*(1-u)+h(i+1,j)*u)*(1-v)+(h(i,j+1)*(1-u)+h(i+1,j+1)*u)*v}
+function tex(a,b,grain,rx,ry){const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d'),d=g.createImageData(256,256);
+for(let y=0;y<256;y++)for(let x=0;x<256;x++){const n=noise(x/32,y/32,8)*.6+noise(x/8,y/8,32)*.4,s=(R()-.5)*grain,k=(y*256+x)*4;
+for(let q=0;q<3;q++)d.data[k+q]=a[q]+(b[q]-a[q])*n+s;d.data[k+3]=255}
+g.putImageData(d,0,0);const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(rx,ry);t.anisotropy=8;return t}
+const roadX=z=>Math.sin(z*.018)*18;
+const height=(x,z)=>{const d=Math.max(0,Math.abs(x-roadX(z))-8);return Math.min(1,d/30)*(Math.sin(x*.045)*Math.cos(z*.033)*7+Math.sin(x*.11+z*.07)*2+3)};
+// مرحله ۲: نرمال‌مپ ترک
+const canv=fn=>{const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d'),d=g.createImageData(256,256);
+for(let y=0;y<256;y++)for(let x=0;x<256;x++){const k=(y*256+x)*4,r=fn(x,y);d.data.set([r[0],r[1],r[2],255],k)}g.putImageData(d,0,0);
+const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=8;return t};
+const hgt=(x,y)=>{x=(x+256)%256;y=(y+256)%256;const n=noise(x/32,y/32,8),m=noise(x/16+3,y/16+7,16);
+return n*.5+noise(x/8,y/8,32)*.2-Math.max(0,1-Math.abs(m-.5)*16)*.7};
+const nmap=canv((x,y)=>{const n=new T.Vector3((hgt(x-1,y)-hgt(x+1,y))*4,(hgt(x,y+1)-hgt(x,y-1))*4,1).normalize();return[n.x*127+128,n.y*127+128,n.z*127+128]});
+nmap.repeat.set(3,2);
+// مرحله ۳: نقشه‌ی زبری (چاله‌ی آب)
+const wet=(x,y)=>Math.max(0,Math.min(1,(noise(x/64,y/64,4)*.7+noise(x/16,y/16,16)*.3-.52)*9));
+const rough=canv((x,y)=>{const r=235-wet(x,y)*222;return[r,r,r]});rough.repeat.set(1,28);
+const road=canv((x,y)=>{const n=noise(x/8,y/8,32)*40+R()*45,d=1-wet(x,y)*.55;return[(50+n)*d,(50+n)*d,(58+n)*d]});road.repeat.set(1,28);
+const sky=canv((x,y)=>{const t=y/255,c=noise(x/32,y/16,8)>.62?40:0;return y<128?[110+t*180+c,170+t*130+c,255]:[90,120,90]});
+sky.mapping=T.EquirectangularReflectionMapping;
+const env=new T.PMREMGenerator(ren).fromEquirectangular(sky).texture;
+// زمین (خاک کنار جاده، چمن دورتر)
+const gg=new T.PlaneGeometry(500,700,250,350);gg.rotateX(-Math.PI/2);
+const p=gg.attributes.position,col=[],grass=new T.Color(0x8fe06a),dirt=new T.Color(0xc99a6b),c=new T.Color();
+for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i);p.setY(i,height(x,z));c.copy(dirt).lerp(grass,Math.max(0,Math.min(1,(Math.abs(x-roadX(z))-5)/4)));col.push(c.r,c.g,c.b)}
+gg.setAttribute('color',new T.Float32BufferAttribute(col,3));gg.computeVertexNormals();
+scene.add(new T.Mesh(gg,new T.MeshStandardMaterial({vertexColors:true,roughness:1,map:tex([170,170,160],[255,255,245],45,70,100)})));
+// جاده
+const rg=new T.PlaneGeometry(8,700,4,500);rg.rotateX(-Math.PI/2);const q=rg.attributes.position;
+for(let i=0;i<q.count;i++){q.setX(i,q.getX(i)+roadX(q.getZ(i)));q.setY(i,.05)}rg.computeVertexNormals();
+scene.add(new T.Mesh(rg,new T.MeshStandardMaterial({map:road,roughnessMap:rough,roughness:1,metalness:.25,envMap:env})));
+// علف‌ها
+function scatter(geo,color,n,min,max,fn){const m=new T.InstancedMesh(geo,new T.MeshStandardMaterial({color,roughness:.9,side:T.DoubleSide}),n),o=new T.Object3D();
+for(let i=0;i<n;i++){const z=R()*640-320,x=roadX(z)+(R()<.5?-1:1)*(min+R()*(max-min));o.position.set(x,height(x,z),z);o.rotation.set(0,R()*6,0);o.scale.setScalar(.6+R()*.8);fn&&fn(o);o.updateMatrix();m.setMatrixAt(i,o.matrix)}scene.add(m)}
+const blade=new T.ConeGeometry(.08,.8,3);blade.translate(0,.4,0);scatter(blade,0x6fd455,45000,5.5,45);
+const fl=new T.IcosahedronGeometry(.14,1);fl.translate(0,.5,0);scatter(fl,0xffd6f0,1500,6,40);
+const rock=new T.IcosahedronGeometry(1.4,3),rp=rock.attributes.position;
+for(let i=0;i<rp.count;i++){const x=rp.getX(i),y=rp.getY(i),z=rp.getZ(i),k=1+.25*Math.sin(x*4)*Math.sin(y*5)*Math.sin(z*4);rp.setXYZ(i,x*k,y*k*.7,z*k)}rock.computeVertexNormals();
+scatter(rock,0x9a93a8,90,9,50);
+const rm=scene.children[scene.children.length-1].material;rm.normalMap=nmap;rm.normalScale.set(1.6,1.6);
+// درهای تنها
+const M=(c,e)=>new T.MeshStandardMaterial({color:c,roughness:.6,emissive:e||0});
+function add(g,m,x,y,z,par){const o=new T.Mesh(g,m);o.position.set(x,y,z);par.add(o);return o}
+for(let i=0;i<9;i++){const z=-260+i*65,x=roadX(z)+(i%2?9:-9),d=new T.Group(),w=M(0xfff4f8);
+[-1.2,1.2].forEach(s=>add(new T.BoxGeometry(.3,4.4,.4),w,s,2.2,0,d));add(new T.BoxGeometry(2.7,.3,.4),w,0,4.5,0,d);
+add(new T.PlaneGeometry(2.1,4.3),new T.MeshBasicMaterial({color:i%3?0xfff1b8:0xd9b8ff,side:T.DoubleSide}),0,2.2,0,d);
+d.position.set(x,height(x,z),z);d.rotation.y=R()-.5;scene.add(d)}
+// ماه، کوه، ابر
+const moon=add(new T.SphereGeometry(45,96,64),new T.MeshBasicMaterial({color:0xfff6e8,fog:false}),-110,90,-420,scene);
+const mt=add(new T.ConeGeometry(130,110,96,40),M(0x8d86c4),120,40,-380,scene);
+const cm=new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.85}),puff=new T.SphereGeometry(6,20,14);
+const clouds=[...Array(18)].map(()=>{const g=new T.Group();for(let j=0;j<6;j++){const s=add(puff,cm,j*6-15,R()*3,R()*5,g);s.scale.setScalar(.6+R()*.8)}g.position.set(R()*500-250,45+R()*35,R()*600-350);scene.add(g);return g});
+// ماشین
+const car=new T.Group();
+const P=(c,m,r,e)=>new T.MeshStandardMaterial({color:c,metalness:m,roughness:r,envMap:env,emissive:e||0});
+const blue=new T.MeshPhysicalMaterial({color:0x2463b8,metalness:.35,roughness:.4,clearcoat:1,clearcoatRoughness:.04,envMap:env}),chrome=P(0xe8eef5,1,.15),black=P(0x15151a,.1,.8),glass=P(0x9fc8e8,.6,.05);
+glass.transparent=true;glass.opacity=.55;
+function side(sh,w,m,bev){const g=new T.ExtrudeGeometry(sh,{depth:w-bev*2,bevelThickness:bev,bevelSize:bev,bevelSegments:5,curveSegments:32});
+g.rotateY(Math.PI/2);g.translate(-w/2+bev,0,0);return add(g,m,0,0,0,car)}
+const body=new T.Shape();body.moveTo(-2.25,.55);body.lineTo(-1.9,.45);body.absarc(-1.35,.45,.55,Math.PI,0,true);body.lineTo(.8,.45);body.absarc(1.35,.45,.55,Math.PI,0,true);body.lineTo(2.25,.55);body.lineTo(2.27,1.02);body.lineTo(.85,1.14);body.lineTo(-1.35,1.14);body.lineTo(-2.27,1.08);body.lineTo(-2.25,.55);
+side(body,1.9,blue,.08);
+const poly=a=>new T.Shape(a.map(v=>new T.Vector2(v[0],v[1])));
+side(poly([[-1.3,1.14],[-.92,1.82],[.5,1.82],[.95,1.14]]),1.66,glass,.04);
+side(poly([[-.98,1.8],[-.88,1.91],[.46,1.91],[.55,1.8]]),1.74,blue,.04);
+function bx(w,h,d,m,x,y,z){return add(new T.BoxGeometry(w,h,d),m,x,y,z,car)}
+const wheels=[];
+[-1,1].forEach(q=>{
+[[-.63,1.5,-.5],[1.0,1.5,.55],[.2,1.5,0]].forEach(([z,y,t])=>{bx(.06,.8,.08,blue,q*.82,y,z).rotation.x=t});
+bx(.04,.05,3.2,chrome,q*.96,.95,0);bx(.05,.05,.22,chrome,q*.97,1.05,-.1);bx(.05,.05,.22,chrome,q*.97,1.05,.8);
+bx(.25,.16,.12,blue,q*1.05,1.3,-.8);bx(.2,.12,.02,chrome,q*1.05,1.3,-.73);
+bx(.55,.6,.5,black,q*.42,1.2,.3);
+[-1.35,1.35].forEach(z=>{const w=new T.Group();w.position.set(q*.86,.45,z);car.add(w);wheels.push(w);
+const tire=add(new T.TorusGeometry(.33,.13,20,48),black,0,0,0,w);tire.rotation.y=Math.PI/2;
+const rim=new T.CylinderGeometry(.26,.26,.2,40);rim.rotateZ(Math.PI/2);add(rim,chrome,0,0,0,w);
+for(let i=0;i<6;i++){const sp=add(new T.BoxGeometry(.04,.42,.06),black,q*.11,0,0,w);sp.rotation.x=i*Math.PI/6}
+add(new T.SphereGeometry(.08,20,14),chrome,q*.12,0,0,w)});
+add(new T.SphereGeometry(.17,32,20),P(0xffffee,0,.2,0xffeeaa),q*.62,.88,-2.25,car).scale.z=.4;
+add(new T.TorusGeometry(.18,.03,12,32),chrome,q*.62,.88,-2.3,car);
+bx(.42,.16,.06,P(0xaa1020,.2,.3,0x770010),q*.6,.9,2.27)});
+for(let i=0;i<6;i++)bx(.8,.03,.04,chrome,0,.74+i*.055,-2.31);
+[-2.33,2.3].forEach(z=>bx(2,.16,.18,chrome,0,.58,z));
+bx(.55,.16,.03,P(0xf5f5f5,0,.5),0,.62,2.41);
+const sw=add(new T.TorusGeometry(.2,.025,10,32),black,-.4,1.3,-.55,car);sw.rotation.x=-.4;
+car.position.set(roadX(250),0,250);scene.add(car);
+const keys={};
+let foot=false,yaw=0,pitch=0,drag=null;const man=new T.Vector3();
+function toggle(){if(!foot){foot=true;v=0;yaw=car.rotation.y;pitch=0;man.set(car.position.x-Math.cos(yaw)*2,0,car.position.z+Math.sin(yaw)*2)}
+else if(Math.hypot(man.x-car.position.x,man.z-car.position.z)<4.5){foot=false}
+else{document.getElementById('tip').textContent='برای سوار شدن نزدیک ماشین برو';return}
+document.getElementById('tip').textContent=foot?'اول شخص: بکش تا نگاه کنی — F سوار شدن':'F برای پیاده شدن'}
+addEventListener('keydown',e=>{if(e.code==='KeyF'&&!e.repeat)toggle()});
+document.getElementById('use').onclick=toggle;
+const cv=ren.domElement;cv.onpointerdown=e=>{drag=[e.pointerId,e.clientX,e.clientY];cv.setPointerCapture(e.pointerId)};
+cv.onpointermove=e=>{if(!drag||drag[0]!==e.pointerId||!foot)return;yaw-=(e.clientX-drag[1])*.005;pitch=Math.max(-1.3,Math.min(1.3,pitch-(e.clientY-drag[2])*.005));drag=[e.pointerId,e.clientX,e.clientY]};
+cv.onpointerup=cv.onpointercancel=()=>drag=null;addEventListener('keydown',e=>{keys[e.code]=true;if(/Arrow/.test(e.code))e.preventDefault()});addEventListener('keyup',e=>keys[e.code]=false);
+document.querySelectorAll('[data-k]').forEach(b=>{b.onpointerdown=()=>keys[b.dataset.k]=true;b.onpointerup=b.onpointerleave=b.onpointercancel=()=>keys[b.dataset.k]=false});
+let v=0,a=0,last=0;const k=(x,y)=>keys[x]||keys[y]?1:0,look=new T.Vector3();
+cam.position.set(car.position.x,4,262);
+// ۴: سایه‌ی تماسی
+const blob=canv((x,y)=>{const d=Math.max(0,1-Math.hypot(x-128,y-128)/128)*255;return[d,d,d]});
+function ao(w,h,par,x,y,z){const m=add(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({color:0,alphaMap:blob,transparent:true,opacity:.75,depthWrite:false}),x,y,z,par);m.rotation.x=-Math.PI/2;return m}
+ao(3.4,6,car,0,.09,0);
+const rk=scene.children.find(o=>o.isInstancedMesh&&o.material===rm),mx=new T.Matrix4(),ps=new T.Vector3(),qt=new T.Quaternion(),sc=new T.Vector3();
+for(let i=0;i<rk.count;i++){rk.getMatrixAt(i,mx);mx.decompose(ps,qt,sc);ao(4.5*sc.x,4.5*sc.x,scene,ps.x,ps.y+.12,ps.z)}
+// ۵: غروب و سایه‌ی نرم
+ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;sun.color.set(0xffa25c);sun.intensity=1.5;sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.radius=4;sun.shadow.bias=-.001;
+Object.assign(sun.shadow.camera,{left:-35,right:35,top:35,bottom:-35,far:250});scene.add(sun.target);
+scene.traverse(o=>{if(o.isMesh&&o.material.isMeshStandardMaterial){o.receiveShadow=true;o.castShadow=o.geometry!==gg&&o.geometry!==blade}});
+scene.background.set(0xc98ab8);moon.material.color.set(0xffe0c0);
+// ۸: بازتاب روی چاله‌ها
+const fg=rg.clone();fg.rotateX(Math.PI/2);
+const mir=new T.Reflector(fg,{textureWidth:768,textureHeight:768,shader:{uniforms:{color:{value:null},tDiffuse:{value:null},textureMatrix:{value:null},mask:{value:null}},
+vertexShader:'uniform mat4 textureMatrix;varying vec4 a;varying vec2 u;void main(){u=uv;a=textureMatrix*vec4(position,1.);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+fragmentShader:'uniform sampler2D tDiffuse,mask;varying vec4 a;varying vec2 u;void main(){float w=1.-texture2D(mask,u*vec2(1.,28.)).g;gl_FragColor=vec4(texture2DProj(tDiffuse,a).rgb,smoothstep(.2,.9,w)*.65);}'}});
+mir.material.uniforms.mask.value=rough;mir.material.transparent=true;mir.rotation.x=-Math.PI/2;mir.position.y=.012;scene.add(mir);
+// ۹: مه حجمی و پرتو خورشید
+scene.fog=new T.FogExp2(0xc98ab8,.0028);
+const glow=(c,o)=>new T.SpriteMaterial({map:blob,color:c,transparent:true,opacity:o,blending:T.AdditiveBlending,depthWrite:false,fog:false});
+for(let i=0;i<22;i++){const m=new T.Sprite(glow(0xffb0c0,.05));m.scale.set(130,35,1);m.position.set(120+R()*220-110,R()*30,-330+R()*60);scene.add(m)}
+for(let i=0;i<7;i++){const g=new T.PlaneGeometry(9,230);g.translate(0,-115,0);const m=add(g,new T.MeshBasicMaterial({map:blob,color:0xffc080,transparent:true,opacity:.3,blending:T.AdditiveBlending,depthWrite:false,fog:false}),120,120,-350,scene);m.rotation.z=(i-3)*.28}
+// ۱۱: شعله‌ی نیترو
+const flames=[-.5,.5].map(x=>{const g=new T.ConeGeometry(.16,1.4,24,1,true);g.rotateX(Math.PI/2);g.translate(0,0,.7);const m=add(g,new T.MeshBasicMaterial({color:new T.Color(2,1,.3),transparent:true,blending:T.AdditiveBlending,depthWrite:false}),x,.6,2.4,car);m.visible=false;return m});
+// ذرات درخشان و گرد و خاک
+const dg=new T.BufferGeometry(),dp=new Float32Array(1800);for(let i=0;i<1800;i+=3){dp[i]=R()*60-30;dp[i+1]=R()*12;dp[i+2]=R()*60-30}
+dg.setAttribute('position',new T.BufferAttribute(dp,3));const flies=new T.Points(dg,new T.PointsMaterial({color:0xfff2a0,size:.12,map:blob,transparent:true,blending:T.AdditiveBlending,depthWrite:false}));scene.add(flies);
+const dust=[...Array(30)].map(()=>{const m=new T.Sprite(new T.SpriteMaterial({alphaMap:blob,color:0xd8b090,transparent:true,opacity:0,depthWrite:false}));scene.add(m);return m});let di=0;
+// ۱۰ و ۱۲: تاری حرکت، درخشش، رنگ سینمایی ACES
+const comp=new T.EffectComposer(ren);comp.addPass(new T.RenderPass(scene,cam));
+comp.addPass(new T.UnrealBloomPass(new T.Vector2(innerWidth/2,innerHeight/2),.3,.4,.92));
+const fin=new T.ShaderPass({uniforms:{tDiffuse:{value:null},k:{value:0},f:{value:0}},vertexShader:'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+fragmentShader:'uniform sampler2D tDiffuse;uniform float k,f;varying vec2 u;void main(){vec2 d=u-vec2(.5,.55);float m=smoothstep(.18,.5,length((u-vec2(.5,.4))*vec2(1.,1.3)));vec3 c=vec3(0.);for(int i=0;i<8;i++)c+=texture2D(tDiffuse,u-d*k*m*float(i)/8.).rgb;c/=8.;c=clamp(c*(2.51*c+.03)/(c*(2.43*c+.59)+.14),0.,1.);c*=1.-dot(d,d)*.5;gl_FragColor=vec4(mix(pow(c,vec3(1.12)),vec3(1.,.95,1.),f),1.);}'});
+comp.addPass(fin);addEventListener('resize',()=>comp.setSize(innerWidth,innerHeight));
+// صدا
+let au,eng,eg,ng;
+function sound(){if(au){au.resume();return}au=new(window.AudioContext||window.webkitAudioContext)();
+const gn=v=>{const g=au.createGain();g.gain.value=v;g.connect(au.destination);return g},osc=(t,fq,out)=>{const o=au.createOscillator();o.type=t;o.frequency.value=fq;o.connect(out);o.start();return o};
+[220,277.2,329.6,415.3].forEach((fq,i)=>{const g=gn(.018);osc('sine',fq,g);osc('sine',fq*1.004,g);const d=au.createGain();d.gain.value=.014;d.connect(g.gain);osc('sine',.05+i*.03,d)});
+eg=gn(0);const lp=au.createBiquadFilter();lp.frequency.value=380;lp.connect(eg);eng=osc('sawtooth',45,lp);
+const buf=au.createBuffer(1,au.sampleRate,au.sampleRate),ch=buf.getChannelData(0);for(let i=0;i<ch.length;i++)ch[i]=R()*2-1;
+const n=au.createBufferSource();n.buffer=buf;n.loop=true;ng=gn(0);const hp=au.createBiquadFilter();hp.type='bandpass';hp.frequency.value=900;n.connect(hp);hp.connect(ng);n.start()}
+function beep(fq,len,vol){if(!au)return;const o=au.createOscillator(),g=au.createGain();o.frequency.value=fq;g.gain.setValueAtTime(vol,au.currentTime);g.gain.exponentialRampToValueAtTime(.001,au.currentTime+len);o.connect(g);g.connect(au.destination);o.start();o.stop(au.currentTime+len)}
+addEventListener('keydown',sound);addEventListener('pointerdown',sound);
+const doors=scene.children.filter(o=>o.isGroup&&o!==car&&o.position.y<30&&o.children.length===4);let step=0,flash=0;
+(function loop(now=0){const dt=Math.min(.05,(now-last)/1000);last=now;
+if(foot){const f=k('KeyW','ArrowUp')-k('KeyS','ArrowDown'),r=k('KeyD','ArrowRight')-k('KeyA','ArrowLeft'),n=5*dt/(Math.hypot(f,r)||1);
+man.x+=(-Math.sin(yaw)*f+Math.cos(yaw)*r)*n;man.z+=(-Math.cos(yaw)*f-Math.sin(yaw)*r)*n;man.x=Math.max(-240,Math.min(240,man.x));man.z=Math.max(-320,Math.min(320,man.z));
+cam.position.set(man.x,height(man.x,man.z)+1.7,man.z);cam.rotation.set(pitch,yaw,0,'YXZ')}else{
+v+=(k('KeyW','ArrowUp')-k('KeyS','ArrowDown'))*14*dt;v*=1-.5*dt;a+=(k('KeyA','ArrowLeft')-k('KeyD','ArrowRight'))*dt*Math.max(-1,Math.min(1,v/8))*1.6;
+car.position.x-=Math.sin(a)*v*dt;car.position.z-=Math.cos(a)*v*dt;
+wheels.forEach(w=>w.rotation.x-=v*dt/.45);
+// دنیا تکرار می‌شه، مثل خواب
+if(car.position.z<-300||car.position.z>300){car.position.z=car.position.z<0?290:-290;car.position.x=roadX(car.position.z);cam.position.copy(car.position).y=4}
+car.position.y=height(car.position.x,car.position.z);car.rotation.y=a;
+look.set(car.position.x+Math.sin(a)*9,car.position.y+4,car.position.z+Math.cos(a)*9);cam.position.lerp(look,Math.min(1,dt*11));cam.lookAt(car.position.x,car.position.y+1.8,car.position.z);
+}
+const nitro=!foot&&k('ShiftLeft','ShiftRight')&&k('KeyW','ArrowUp');
+if(nitro){v=Math.min(48,v+22*dt)}flames.forEach(m=>{m.visible=!!nitro;m.scale.z=.7+R()*.6});
+const me=foot?man:car.position;
+sun.position.set(me.x-60,28,me.z-25);sun.target.position.set(me.x,0,me.z);
+flies.position.set(me.x,Math.sin(now/1500)*.4+height(me.x,me.z),me.z);
+dust.forEach(m=>{m.material.opacity*=1-2*dt;m.scale.multiplyScalar(1+dt)});
+if(!foot&&Math.abs(v)>8&&R()<.5){const m=dust[di++%30];m.position.set(car.position.x+(R()-.5)*2+Math.sin(a)*2,car.position.y+.3,car.position.z+Math.cos(a)*2);m.scale.setScalar(.8);m.material.opacity=.35}
+doors.forEach(d=>{const n=Math.hypot(d.position.x-me.x,d.position.z-me.z);if(n<2&&!d.in){flash=1;beep(880,1.5,.15);beep(1320,2,.1)}d.in=n<2});
+flash=Math.max(0,flash-dt*1.2);fin.uniforms.f.value=flash*.8;
+fin.uniforms.k.value=foot?0:Math.min(.09,Math.abs(v)/500+(nitro?.03:0));
+cam.fov+=((nitro?80:65)-cam.fov)*dt*4;cam.updateProjectionMatrix();
+if(au){const s2=Math.abs(v);eng.frequency.value=45+s2*3.2;eg.gain.value=foot?0:.04+s2*.001;ng.gain.value=nitro?.12:0;
+if(foot&&k('KeyW','ArrowUp')+k('KeyS','ArrowDown')+k('KeyA','ArrowLeft')+k('KeyD','ArrowRight')){step-=dt;if(step<0){step=.42;beep(90,.08,.2)}}}
+clouds.forEach(g=>{g.position.x+=dt*2;if(g.position.x>260)g.position.x=-260});
+comp.render();requestAnimationFrame(loop)})();
+</script>
+</body>
+</html>
